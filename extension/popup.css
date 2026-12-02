@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+body { width: 350px; margin: 0; background: #faf9f6; color: #25221e; font: 14px/1.5 "Malgun Gothic", sans-serif; }
+header, .video, .destination, button { display: flex; align-items: center; }
+header { padding: 16px 20px; gap: 9px; border-bottom: 1px solid #e4e0d9; }
+h1, h2 { margin: 0; letter-spacing: -.045em; }
+h1 { font-size: 18px; }
+main { padding: 20px; }
+.video { gap: 12px; min-height: 56px; }
+#thumbnail { width: 84px; height: 54px; object-fit: cover; border-radius: 7px; background: #eee9e0; }
+.label { color: #6a6259; font-size: 12px; }
+h2 { font-size: 15px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.destination { justify-content: space-between; font-size: 12px; border-top: 1px solid #e4e0d9; margin: 18px 0 14px; padding-top: 12px; color: #62594f; }
+.destination strong { color: #413a33; }
+button { width: 100%; justify-content: space-between; border: 1px solid #e97b63; border-radius: 8px; background: #ff947c; color: #301a16; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+button span { font-size: 18px; }
+button:hover:enabled { background: #ff876d; }
+button:focus-visible { outline: 3px solid #50362e; outline-offset: 3px; }
+button:disabled { cursor: default; background: #e8e5df; border-color: #ded9d0; color: #6a645c; }
+#status { margin-top: 14px; font-size: 12px; overflow-wrap: anywhere; }
+#stage { display: block; }
+#detail { color: #62594f; white-space: pre-wrap; }
+#status[data-phase="error"] #stage { color: #922d20; }
+progress { width: 100%; height: 6px; margin-top: 8px; accent-color: #d96b54; }
+[hidden] { display: none !important; }

@@ -1,0 +1,49 @@
+import { videoId } from "./video.mjs";
+
+let activePort;
+const save = job => chrome.storage.session.set({ job });
+const ready = chrome.storage.session.get("job").then(({ job }) => {
+  if (job?.phase === "busy") {
+    return save({ ...job, phase: "error", message: "연결이 끊겼습니다. 다시 다운로드해 주세요." });
+  }
+});
+
+async function start(expectedId) {
+  await ready;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const id = videoId(tab?.url);
+  if (!id) throw new Error("유튜브 영상 탭에서 실행해 주세요.");
+  if (id !== expectedId) throw new Error("현재 영상이 바뀌었습니다. 팝업을 다시 열어 주세요.");
+  if (activePort) throw new Error("진행 중인 다운로드가 있습니다.");
+  const port = chrome.runtime.connectNative("com.local.youtube_downloader");
+  activePort = port;
+  const job = { id, title: tab.title?.replace(/\s*[-–]\s*YouTube$/, "") || "유튜브 영상" };
+  const busy = (message, percent) => save({ ...job, phase: "busy", message, percent: percent ?? null });
+  busy("영상 정보를 가져오는 중…");
+  port.onMessage.addListener(msg => {
+    if (port !== activePort) return;
+    if (msg.phase === "busy") {
+      busy(msg.message, msg.percent);
+    } else if (msg.phase === "done" || msg.phase === "error") {
+      activePort = null;
+      save({ ...job, phase: msg.phase, message: msg.message });
+      port.disconnect();
+    }
+  });
+  port.onDisconnect.addListener(() => {
+    const reason = chrome.runtime.lastError?.message || "";
+    if (port !== activePort) return;
+    activePort = null;
+    const message = /not found|forbidden|failed to start/i.test(reason)
+      ? "다운로드 도우미를 연결할 수 없습니다. 프로젝트의 install.cmd를 실행해 주세요."
+      : "다운로드 도우미 연결이 끊겼습니다. 다시 시도해 주세요.";
+    save({ ...job, phase: "error", message });
+  });
+  port.postMessage({ id });
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.type !== "start" || sender.url !== chrome.runtime.getURL("popup.html")) return;
+  start(msg.id).then(() => reply({}), err => reply({ error: err.message }));
+  return true;
+});
