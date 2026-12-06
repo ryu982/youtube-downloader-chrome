@@ -20,6 +20,9 @@ assert.deepEqual(videoSource("https://x.com/i/status/123456"), {
 assert.deepEqual(videoSource("https://www.threads.net/@example.name/post/Abcde-1/?x=1"), {
   platform: "Threads", url: "https://www.threads.com/@example.name/post/Abcde-1",
 });
+assert.deepEqual(videoSource("https://www.threads.com/@example.name/post/Abcde-1/media/?x=1"), {
+  platform: "Threads", url: "https://www.threads.com/@example.name/post/Abcde-1",
+});
 assert.deepEqual(videoSource("https://threads.com/t/Abcde-1"), {
   platform: "Threads", url: "https://www.threads.com/t/Abcde-1",
 });

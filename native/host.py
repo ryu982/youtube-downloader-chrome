@@ -3,9 +3,9 @@ import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 import time
-import winreg
 
 
 YOUTUBE_URL = "https://www.youtube.com/watch?v="
@@ -38,14 +38,24 @@ def read_video(stream):
 
 
 def downloads_folder(platform):
-    key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
-            path, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
-        downloads = Path(os.path.expandvars(path))
-    except FileNotFoundError:
-        downloads = Path.home() / "Downloads"
-    return downloads / platform
+    if sys.platform == "win32":
+        import winreg
+
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
+                path, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
+            return Path(os.path.expandvars(path)) / platform
+        except FileNotFoundError:
+            pass
+    elif sys.platform == "linux":
+        try:
+            path = Path(subprocess.check_output(["xdg-user-dir", "DOWNLOAD"], text=True, timeout=3).strip())
+            if path.is_absolute():
+                return path / platform
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path.home() / "Downloads" / platform
 
 
 def threads_video(page, code):
@@ -132,7 +142,7 @@ def download(platform, url, folder, send):
         "socket_timeout": 25,
     }
     if platform == "X":
-        options.update(allowed_extractors=["twitter"], playlistend=1)
+        options.update(allowed_extractors=["twitter", "twitter:broadcast"], playlistend=1)
     with YoutubeDL(options) as ydl:
         if platform == "Threads":
             request = Request(url, headers={
