@@ -1,7 +1,6 @@
 import { videoSource } from "./video.mjs";
 
 let activePort;
-const installer = navigator.platform.startsWith("Win") ? "install.cmd" : "install.sh";
 const save = job => chrome.storage.session.set({ job });
 const ready = chrome.storage.session.get("job").then(({ job }) => {
   if (job?.phase === "busy") {
@@ -37,7 +36,7 @@ async function start(expectedUrl) {
     if (port !== activePort) return;
     activePort = null;
     const message = /not found|forbidden|failed to start/i.test(reason)
-      ? `다운로드 도우미를 연결할 수 없습니다. 프로젝트의 ${installer}를 실행해 주세요.`
+      ? "다운로드 도우미를 연결할 수 없습니다. 프로젝트의 운영체제별 설치 파일을 실행해 주세요."
       : "다운로드 도우미 연결이 끊겼습니다. 다시 시도해 주세요.";
     save({ ...job, phase: "error", message });
   });

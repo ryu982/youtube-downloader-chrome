@@ -8,8 +8,8 @@ export function videoSource(address) {
     return match ? { platform: "X", url: `https://x.com/i/web/status/${match[1]}${match[2] || ""}` } : null;
   }
   if (["threads.com", "www.threads.com", "threads.net", "www.threads.net"].includes(host)) {
-    const match = /^\/(?:@[\w.]{1,30}\/post|t)\/[\w-]{5,32}\/?$/.exec(url.pathname);
-    return match ? { platform: "Threads", url: `https://www.threads.com${url.pathname.replace(/\/$/, "")}` } : null;
+    const match = /^(\/(?:@[\w.]{1,30}\/post|t)\/[\w-]{5,32})(?:\/media)?\/?$/.exec(url.pathname);
+    return match ? { platform: "Threads", url: `https://www.threads.com${match[1]}` } : null;
   }
   let id;
   if (host === "youtu.be") {

@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import struct
 import subprocess
 import sys
@@ -13,12 +14,13 @@ import unittest
 from unittest.mock import patch
 
 import imageio_ffmpeg
-from yt_dlp.extractor.twitter import TwitterIE
+from yt_dlp.extractor.twitter import TwitterBroadcastIE, TwitterIE
 from yt_dlp.extractor.youtube import YoutubeIE
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native"))
 from host import YOUTUBE_URL, download, downloads_folder, read_video, threads_video
+from register import register
 
 VIDEO_ID = "Test_1234-x"
 
@@ -48,27 +50,53 @@ class HostTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_video(io.BytesIO(frame))
 
-        launcher = "host.cmd" if os.name == "nt" else "host.sh"
-        proc = subprocess.run([str(ROOT / "native" / launcher)], input=b"\x02\0\0\0{}",
+        launcher = ROOT / "win/host.cmd" if sys.platform == "win32" else Path(sys.prefix) / "host.sh"
+        proc = subprocess.run([str(launcher)], input=b"\x02\0\0\0{}",
                               capture_output=True, timeout=15, check=True)
         size, = struct.unpack("<I", proc.stdout[:4])
         self.assertEqual(len(proc.stdout), size + 4)
         self.assertEqual(json.loads(proc.stdout[4:])["phase"], "error")
 
-    @unittest.skipIf(sys.platform in ("win32", "darwin"), "XDG user dirs apply to Linux desktops")
-    def test_linux_downloads_folder(self):
-        with tempfile.TemporaryDirectory() as temp:
-            home = Path(temp)
-            for line, expected in [
-                (None, home / "Downloads"),
-                ('XDG_DOWNLOAD_DIR="$HOME/다운로드"', home / "다운로드"),
-                ('XDG_DOWNLOAD_DIR="/mnt/data/dl"', Path("/mnt/data/dl")),
-                ('XDG_DOWNLOAD_DIR="relative"', home / "Downloads"),
+    def test_unix_registration(self):
+        with tempfile.TemporaryDirectory(prefix="Video saver's test ") as temp:
+            root = Path(temp) / "project"
+            extension = root / "extension"
+            extension.mkdir(parents=True)
+            (extension / "manifest.json").write_bytes((ROOT / "extension/manifest.json").read_bytes())
+            home = Path(temp) / "home"
+            config = home / "custom config"
+            node = home / "bin/node"
+            for system, platform, chrome in [
+                ("darwin", "mac", home / "Library/Application Support/Google/Chrome"),
+                ("linux", "linux", config / "google-chrome"),
             ]:
-                if line:
-                    (home / "user-dirs.dirs").write_text(f'XDG_DESKTOP_DIR="$HOME/Desktop"\n{line}\n', encoding="utf-8")
-                with patch.dict(os.environ, {"HOME": temp, "XDG_CONFIG_HOME": temp}):
-                    self.assertEqual(downloads_folder("X"), expected / "X")
+                with self.subTest(platform=platform):
+                    runtime = root / platform / ".runtime"
+                    runtime.mkdir(parents=True)
+                    with patch("register.sys.platform", system), patch("register.Path.home", return_value=home), \
+                         patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config)}, clear=True), \
+                         patch("register.shutil.which", return_value=str(node)), \
+                         patch("register.subprocess.check_output", return_value=b"22\n"):
+                        register(root)
+                    manifest = chrome / "NativeMessagingHosts/com.local.youtube_downloader.json"
+                    data = json.loads(manifest.read_text(encoding="utf-8"))
+                    launcher = runtime / "host.sh"
+                    self.assertEqual(data["path"], str(launcher))
+                    self.assertEqual(data["type"], "stdio")
+                    self.assertEqual(data["allowed_origins"], ["chrome-extension://pofknmfdfpfbjcmcjokcgmkjbipgajod/"])
+                    self.assertEqual((runtime / "node-path.txt").read_text(encoding="utf-8"), str(node))
+                    self.assertIn(shlex.quote(str(runtime / "bin/python")), launcher.read_text(encoding="utf-8"))
+
+    def test_unix_downloads_folder(self):
+        home = Path.home()
+        with patch("host.sys.platform", "darwin"):
+            self.assertEqual(downloads_folder("YouTube"), home / "Downloads/YouTube")
+        with patch("host.sys.platform", "linux"):
+            custom = home / "내 영상"
+            with patch("host.subprocess.check_output", return_value=f"{custom}\n"):
+                self.assertEqual(downloads_folder("Threads"), custom / "Threads")
+            with patch("host.subprocess.check_output", side_effect=FileNotFoundError):
+                self.assertEqual(downloads_folder("X"), home / "Downloads/X")
 
     def test_threads_matches_requested_post_and_skips_photos(self):
         video = {"url": "https://scontent.cdninstagram.com/media/wanted.mp4?token=test", "height": 720}
@@ -125,6 +153,18 @@ class HostTests(unittest.TestCase):
                         path = download("X", "https://x.com/i/web/status/123456", folder, lambda **msg: None)
                         self.assertEqual(path, folder / "first [first].mp4")
                         self.assertEqual(list(folder.iterdir()), [path])
+
+                    broadcast_url = "https://x.com/i/broadcasts/Test123"
+                    replay = {"id": "Test123", "title": "Replay", "url": url + "video.mp4", "live_status": "was_live"}
+                    post_url = "https://x.com/i/web/status/123456"
+                    redirect = TwitterIE.url_result(broadcast_url, TwitterBroadcastIE)
+                    with patch.object(TwitterIE, "_real_extract", return_value=redirect):
+                        with patch.object(TwitterBroadcastIE, "_real_extract", return_value=replay):
+                            path = download("X", post_url, folder, lambda **msg: None)
+                            self.assertEqual(path, folder / "Replay [Test123].mp4")
+                        with patch.object(TwitterBroadcastIE, "_real_extract", return_value={**replay, "live_status": "is_live"}):
+                            with self.assertRaisesRegex(ValueError, "방송이 끝나고"):
+                                download("X", post_url, folder, lambda **msg: None)
                 finally:
                     server.shutdown()
 

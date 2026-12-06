@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 import time
 
@@ -37,7 +38,6 @@ def read_video(stream):
 
 
 def downloads_folder(platform):
-    downloads = Path.home() / "Downloads"
     if sys.platform == "win32":
         import winreg
 
@@ -45,20 +45,17 @@ def downloads_folder(platform):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
                 path, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
-            downloads = Path(os.path.expandvars(path))
+            return Path(os.path.expandvars(path)) / platform
         except FileNotFoundError:
             pass
-    elif sys.platform != "darwin":
-        # Linux desktops may localize or move the folder (e.g. ~/다운로드); macOS always uses ~/Downloads.
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    elif sys.platform == "linux":
         try:
-            dirs = (config / "user-dirs.dirs").read_text(encoding="utf-8")
-        except (OSError, ValueError):
-            dirs = ""
-        match = re.search(r'^XDG_DOWNLOAD_DIR="(\$HOME)?(/[^"\n]+)"', dirs, re.M)
-        if match:
-            downloads = Path((str(Path.home()) if match[1] else "") + match[2])
-    return downloads / platform
+            path = Path(subprocess.check_output(["xdg-user-dir", "DOWNLOAD"], text=True, timeout=3).strip())
+            if path.is_absolute():
+                return path / platform
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path.home() / "Downloads" / platform
 
 
 def threads_video(page, code):
@@ -145,7 +142,7 @@ def download(platform, url, folder, send):
         "socket_timeout": 25,
     }
     if platform == "X":
-        options.update(allowed_extractors=["twitter"], playlistend=1)
+        options.update(allowed_extractors=["twitter", "twitter:broadcast"], playlistend=1)
     with YoutubeDL(options) as ydl:
         if platform == "Threads":
             request = Request(url, headers={

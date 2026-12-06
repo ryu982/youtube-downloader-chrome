@@ -17,7 +17,7 @@ if errorlevel 1 (
 )
 ".runtime\Scripts\python.exe" -m pip --disable-pip-version-check install --only-binary=:all: --upgrade "yt-dlp[default]" imageio-ffmpeg
 if errorlevel 1 goto :error
-".runtime\Scripts\python.exe" -I -B native\register.py
+".runtime\Scripts\python.exe" -I -B "..\native\register.py"
 if errorlevel 1 goto :error
 pause
 exit /b 0
