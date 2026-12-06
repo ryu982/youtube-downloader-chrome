@@ -2,6 +2,7 @@ import functools
 import http.server
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -17,7 +18,7 @@ from yt_dlp.extractor.youtube import YoutubeIE
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native"))
-from host import YOUTUBE_URL, download, read_video, threads_video
+from host import YOUTUBE_URL, download, downloads_folder, read_video, threads_video
 
 VIDEO_ID = "Test_1234-x"
 
@@ -47,11 +48,27 @@ class HostTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_video(io.BytesIO(frame))
 
-        proc = subprocess.run([str(ROOT / "native/host.cmd")], input=b"\x02\0\0\0{}",
+        launcher = "host.cmd" if os.name == "nt" else "host.sh"
+        proc = subprocess.run([str(ROOT / "native" / launcher)], input=b"\x02\0\0\0{}",
                               capture_output=True, timeout=15, check=True)
         size, = struct.unpack("<I", proc.stdout[:4])
         self.assertEqual(len(proc.stdout), size + 4)
         self.assertEqual(json.loads(proc.stdout[4:])["phase"], "error")
+
+    @unittest.skipIf(sys.platform in ("win32", "darwin"), "XDG user dirs apply to Linux desktops")
+    def test_linux_downloads_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            for line, expected in [
+                (None, home / "Downloads"),
+                ('XDG_DOWNLOAD_DIR="$HOME/다운로드"', home / "다운로드"),
+                ('XDG_DOWNLOAD_DIR="/mnt/data/dl"', Path("/mnt/data/dl")),
+                ('XDG_DOWNLOAD_DIR="relative"', home / "Downloads"),
+            ]:
+                if line:
+                    (home / "user-dirs.dirs").write_text(f'XDG_DESKTOP_DIR="$HOME/Desktop"\n{line}\n', encoding="utf-8")
+                with patch.dict(os.environ, {"HOME": temp, "XDG_CONFIG_HOME": temp}):
+                    self.assertEqual(downloads_folder("X"), expected / "X")
 
     def test_threads_matches_requested_post_and_skips_photos(self):
         video = {"url": "https://scontent.cdninstagram.com/media/wanted.mp4?token=test", "height": 720}

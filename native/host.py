@@ -5,7 +5,6 @@ import re
 import struct
 import sys
 import time
-import winreg
 
 
 YOUTUBE_URL = "https://www.youtube.com/watch?v="
@@ -38,13 +37,27 @@ def read_video(stream):
 
 
 def downloads_folder(platform):
-    key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
-            path, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
-        downloads = Path(os.path.expandvars(path))
-    except FileNotFoundError:
-        downloads = Path.home() / "Downloads"
+    downloads = Path.home() / "Downloads"
+    if sys.platform == "win32":
+        import winreg
+
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
+                path, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
+            downloads = Path(os.path.expandvars(path))
+        except FileNotFoundError:
+            pass
+    elif sys.platform != "darwin":
+        # Linux desktops may localize or move the folder (e.g. ~/다운로드); macOS always uses ~/Downloads.
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        try:
+            dirs = (config / "user-dirs.dirs").read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            dirs = ""
+        match = re.search(r'^XDG_DOWNLOAD_DIR="(\$HOME)?(/[^"\n]+)"', dirs, re.M)
+        if match:
+            downloads = Path((str(Path.home()) if match[1] else "") + match[2])
     return downloads / platform
 
 
