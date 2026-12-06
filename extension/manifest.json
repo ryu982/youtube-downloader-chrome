@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "minimum_chrome_version": "105",
-  "name": "유튜브 영상 저장",
-  "version": "1.0.0",
-  "description": "현재 열어 둔 유튜브 영상이나 Shorts를 PC에 저장합니다.",
+  "name": "영상 저장",
+  "version": "1.1.0",
+  "description": "현재 열어 둔 YouTube, Threads, X 동영상을 PC에 저장합니다.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnqf1NZXXXqLBOqENwPjxmkBx6xJBqlnNn6SbYqcfPis/PUqSG+jBVli4kIWjRHgXYrBxPSk532u5qhjFrnQLDS0jyy+KjcXivn5fZiax9FpTYD2di4bXYDrpIPqQzBKPuDKaSCJl+EopfvVOPT/AUWjROydYKLeVMOEVRZzEowo6zWu7dKxKvE4dTIOH01REW6FbM03muEe57gOTXeX5M9kZt7vlsYZHH6l4FYlLKMD1VvMBaKFoedNx+NTw9d7zA8uYFXWKzyUxMYQKfWQ/n8UTddLD18tO//IHWWYS/mSQqUCVCkHFv1JPtwIEXrpmWj5yTiNWVQ2vRVx9anjMZQIDAQAB",
   "permissions": ["activeTab", "nativeMessaging", "storage"],
   "icons": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"},
   "background": {"service_worker": "worker.js", "type": "module"},
-  "action": {"default_title": "유튜브 영상 저장", "default_popup": "popup.html"}
+  "action": {"default_title": "영상 저장", "default_popup": "popup.html"}
 }

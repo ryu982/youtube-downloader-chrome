@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>유튜브 영상 저장</title>
+  <title>영상 저장</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header><img src="icon48.png" width="32" height="32" alt=""><h1>유튜브 영상 저장</h1></header>
+  <header><img src="icon48.png" width="32" height="32" alt=""><h1>영상 저장</h1></header>
   <main>
     <div class="video">
       <img id="thumbnail" alt="" hidden referrerpolicy="no-referrer">
       <div><span class="label">현재 탭</span><h2 id="title">영상 확인 중…</h2></div>
     </div>
-    <div class="destination"><span>저장 위치</span><strong>다운로드 / YouTube</strong></div>
+    <div class="destination" id="location" hidden><span>저장 위치</span><strong id="destination"></strong></div>
     <button id="download" type="button" disabled>영상 다운로드 <span aria-hidden="true">↓</span></button>
     <section id="status" role="status" hidden><strong id="stage"></strong><div id="detail"></div></section>
     <progress id="progress" max="100" aria-label="현재 파일 다운로드 진행률" hidden></progress>

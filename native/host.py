@@ -8,7 +8,10 @@ import time
 import winreg
 
 
-def read_id(stream):
+YOUTUBE_URL = "https://www.youtube.com/watch?v="
+
+
+def read_video(stream):
     header = stream.read(4)
     if len(header) != 4:
         raise ValueError("다운로드 요청을 읽지 못했습니다.")
@@ -19,13 +22,22 @@ def read_id(stream):
     if len(body) != length:
         raise ValueError("다운로드 요청이 중단되었습니다.")
     data = json.loads(body)
-    video_id = data.get("id") if isinstance(data, dict) else None
-    if not isinstance(video_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{11}", video_id):
-        raise ValueError("유튜브 영상 주소를 확인해 주세요.")
-    return video_id
+    if isinstance(data, dict):
+        url = data.get("url")
+        video_id = data.get("id")
+        if url is None and isinstance(video_id, str) and re.fullmatch(r"[\w-]{11}", video_id, re.ASCII):
+            url = YOUTUBE_URL + video_id
+        if isinstance(url, str):
+            if re.fullmatch(re.escape(YOUTUBE_URL) + r"[\w-]{11}", url, re.ASCII):
+                return "YouTube", url
+            if re.fullmatch(r"https://x\.com/i/web/status/[0-9]{1,20}(?:/video/[1-4])?", url):
+                return "X", url
+            if re.fullmatch(r"https://www\.threads\.com/(?:@[\w.]{1,30}/post|t)/[\w-]{5,32}", url, re.ASCII):
+                return "Threads", url
+    raise ValueError("YouTube 영상 또는 Threads·X 게시물 주소를 확인해 주세요.")
 
 
-def downloads_folder():
+def downloads_folder(platform):
     key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
@@ -33,12 +45,52 @@ def downloads_folder():
         downloads = Path(os.path.expandvars(path))
     except FileNotFoundError:
         downloads = Path.home() / "Downloads"
-    return downloads / "YouTube"
+    return downloads / platform
 
 
-def download(video_id, folder, send):
+def threads_video(page, code):
+    from yt_dlp.utils import int_or_none
+    from yt_dlp.utils.traversal import traverse_obj
+
+    for script in re.finditer(r'<script\b[^>]*\stype=["\']application/json["\'][^>]*>(.*?)</script>', page, re.S):
+        payload = script[1]
+        if code not in payload:
+            continue
+        try:
+            pending = [json.loads(payload)]
+        except ValueError:
+            continue
+        while pending:
+            post = pending.pop()
+            if isinstance(post, list):
+                pending.extend(reversed(post))
+            if not isinstance(post, dict):
+                continue
+            pending.extend(reversed(post.values()))
+            if post.get("code") != code:
+                continue
+            # shortcut: use progressive MP4 from the post, add DASH if Threads drops these renditions
+            for media in [post, *traverse_obj(post, ("carousel_media", ..., {dict}))]:
+                formats = [
+                    {"url": url, "ext": "mp4", "height": int_or_none(item.get("height")),
+                     "width": int_or_none(item.get("width"))}
+                    for item in traverse_obj(media, ("video_versions", ..., {dict}))
+                    if isinstance(url := item.get("url"), str) and re.fullmatch(
+                        r"https://(?:[a-z0-9-]+\.)+(?:cdninstagram\.com|fbcdn\.net)/[^?#\s]+\.mp4(?:\?[^#\s]*)?",
+                        url,
+                    )
+                ]
+                if formats:
+                    caption = traverse_obj(post, ("caption", "text", {str})) or ""
+                    title = caption.split("\n", 1)[0].strip() or "Threads 영상"
+                    return {"id": code, "title": title, "formats": formats}
+    raise ValueError("이 Threads 게시물에서 다운로드할 수 있는 공개 동영상을 찾지 못했습니다.")
+
+
+def download(platform, url, folder, send):
     import imageio_ffmpeg
     from yt_dlp import YoutubeDL
+    from yt_dlp.networking import Request
 
     last_update = 0
 
@@ -79,8 +131,20 @@ def download(video_id, folder, send):
         "cachedir": False,
         "socket_timeout": 25,
     }
+    if platform == "X":
+        options.update(allowed_extractors=["twitter"], playlistend=1)
     with YoutubeDL(options) as ydl:
-        info = ydl.extract_info("https://www.youtube.com/watch?v=" + video_id)
+        if platform == "Threads":
+            request = Request(url, headers={
+                "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            })
+            with ydl.urlopen(request) as response:
+                page = response.read(8 * 1024 * 1024).decode("utf-8", errors="replace")
+            info = ydl.process_ie_result(threads_video(page, url.rsplit("/", 1)[1]))
+        else:
+            info = ydl.extract_info(url)
+    if platform == "X" and (info or {}).get("_type") == "playlist":
+        info = next(iter(info["entries"]), None)
     for item in (info or {}).get("requested_downloads", []):
         if item.get("filepath"):
             path = Path(item["filepath"])
@@ -100,8 +164,8 @@ def main():
         output.flush()
 
     try:
-        video_id = read_id(sys.stdin.buffer)
-        path = download(video_id, downloads_folder(), send)
+        platform, url = read_video(sys.stdin.buffer)
+        path = download(platform, url, downloads_folder(platform), send)
         send(phase="done", message=str(path))
     except Exception as exc:
         reason = str(exc).removeprefix("ERROR: ").strip() or type(exc).__name__
