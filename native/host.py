@@ -58,6 +58,16 @@ def downloads_folder(platform):
     return Path.home() / "Downloads" / platform
 
 
+def attached_media(post):
+    """Yield a post's own media, then whatever it embeds: Instagram media, quoted posts or quoted attachments."""
+    from yt_dlp.utils.traversal import traverse_obj
+
+    yield post
+    yield from traverse_obj(post, ("carousel_media", ..., {dict}))
+    for shared in traverse_obj(post, ("text_post_app_info", ("linked_inline_media", ("share_info", ...)), {dict})):
+        yield from attached_media(shared)
+
+
 def threads_video(page, code):
     from yt_dlp.utils import int_or_none
     from yt_dlp.utils.traversal import traverse_obj
@@ -80,7 +90,7 @@ def threads_video(page, code):
             if post.get("code") != code:
                 continue
             # shortcut: use progressive MP4 from the post, add DASH if Threads drops these renditions
-            for media in [post, *traverse_obj(post, ("carousel_media", ..., {dict}))]:
+            for media in attached_media(post):
                 formats = [
                     {"url": url, "ext": "mp4", "height": int_or_none(item.get("height")),
                      "width": int_or_none(item.get("width"))}

@@ -113,6 +113,31 @@ class HostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             threads_video(page, "Missing-1")
 
+    def test_threads_falls_back_to_linked_and_quoted_videos(self):
+        def media(name):
+            return {"video_versions": [{"url": f"https://scontent.cdninstagram.com/media/{name}.mp4", "height": 720}]}
+
+        def found(post):
+            page = '<script type="application/json">' + json.dumps({"post": {"code": "Abcde-1", **post}}) + "</script>"
+            result = threads_video(page, "Abcde-1")
+            self.assertEqual(result["id"], "Abcde-1")
+            return [item["url"].rsplit("/", 1)[1] for item in result["formats"]]
+
+        linked = {"linked_inline_media": media("linked")}
+        quoted = {"share_info": {"quoted_post": {"code": "Quote-1", **media("quoted")}}}
+        self.assertEqual(found({"text_post_app_info": linked}), ["linked.mp4"])
+        self.assertEqual(found({"text_post_app_info": quoted}), ["quoted.mp4"])
+        attachment = {"share_info": {"can_quote_attachment": "author_limited_quote", "quoted_attachment_post": media("attachment")}}
+        self.assertEqual(found({"text_post_app_info": attachment}), ["attachment.mp4"])
+        self.assertEqual(found({"text_post_app_info": {**linked, **quoted}}), ["linked.mp4"])
+        self.assertEqual(found({**media("own"), "text_post_app_info": {**linked, **quoted}}), ["own.mp4"])
+        self.assertEqual(found({"carousel_media": [{}, media("slide")], "text_post_app_info": linked}), ["slide.mp4"])
+        self.assertEqual(found({"text_post_app_info": {"linked_inline_media": {"carousel_media": [{}, media("reel")]}}}), ["reel.mp4"])
+        self.assertEqual(found({"text_post_app_info": {"share_info": {"quoted_post": {"text_post_app_info": linked}}}}), ["linked.mp4"])
+        self.assertEqual(found({"text_post_app_info": {"share_info": {"quoted_post": {"text_post_app_info": attachment}}}}), ["attachment.mp4"])
+        with self.assertRaises(ValueError):
+            found({"text_post_app_info": {"linked_inline_media": {"image_versions2": {}}, "share_info": None}})
+
     def test_download_and_merge(self):
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         with tempfile.TemporaryDirectory() as temp:
